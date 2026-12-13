@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; connect-src 'self' https://wufbvfumsrwkgxsztuea.supabase.co; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="工事黒板カメラ">
+<meta name="theme-color" content="#000000">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="kokuban-icon-v211-180.png">
+<link rel="icon" href="kokuban-icon-v211-192.png">
+<link rel="stylesheet" href="styles.css">
+<title>工事黒板カメラ</title>
+</head>
+<body>
+<section id="account-gate" class="screen page">
+  <form id="account-form" class="center-box">
+    <h1>工事黒板カメラ</h1>
+    <p id="account-message" role="status">利用許可を確認しています…</p>
+    <label class="field">メールアドレス<input id="account-email" type="email" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field">パスワード<input id="account-password" type="password" autocomplete="current-password" required></label>
+    <button id="account-retry" class="btn primary wide" type="button" hidden>利用状態を確認</button>
+    <button id="account-submit" class="btn primary wide" type="submit">ログイン</button>
+  </form>
+</section>
+<main id="workspace" hidden>
+
+<!-- 初回：パスコード作成 -->
+<section id="screen-setup" class="screen page" hidden>
+  <div class="center-box">
+    <h1>工事黒板カメラ</h1>
+    <p class="muted">写真と黒板の内容はこのiPhoneの中だけに暗号化して保存されます。外部のサーバーには一切送信しません。</p>
+    <p>最初に、アプリを開くためのパスコードを決めてください（6文字以上。英数字を混ぜた8文字以上を推奨）。</p>
+    <label class="field">パスコード<input id="setup-pass" type="password" autocomplete="new-password" minlength="6"></label>
+    <label class="field">もう一度<input id="setup-pass2" type="password" autocomplete="new-password" minlength="6"></label>
+    <p class="warn">パスコードを忘れると写真は二度と取り出せません（運営者も復元できない仕組みです）。</p>
+    <button id="setup-go" class="btn primary wide">はじめる</button>
+    <p id="setup-msg" class="error"></p>
+  </div>
+</section>
+
+<!-- ロック画面 -->
+<section id="screen-lock" class="screen page" hidden>
+  <div class="center-box">
+    <div class="lock-icon">🔒</div>
+    <h1>工事黒板カメラ</h1>
+    <label class="field">パスコード<input id="lock-pass" type="password" autocomplete="current-password"></label>
+    <button id="lock-go" class="btn primary wide">開く</button>
+    <p id="lock-msg" class="error"></p>
+    <button id="lock-forgot" class="btn small">パスコードを忘れた場合</button>
+  </div>
+</section>
+
+<!-- カメラ -->
+<section id="screen-camera" class="screen" hidden>
+  <div id="stage">
+    <div id="frame">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="board-canvas"></canvas>
+    </div>
+    <div id="flash"></div>
+    <div id="cam-msg" hidden></div>
+  </div>
+
+  <div class="cam-top">
+    <button id="btn-lock" class="icon-btn" aria-label="ロック">🔒</button>
+    <button id="btn-templates" class="chip manage-templates">事前登録</button>
+    <div id="preset-bar" class="chips"></div>
+    <button id="btn-settings" class="icon-btn" aria-label="設定">⚙︎</button>
+  </div>
+
+  <div class="cam-quick">
+    <span id="quick-label" class="quick-label">測点</span>
+    <input id="quick-value" class="quick-input" enterkeyhint="done">
+    <button id="quick-minus" class="step-btn" aria-label="番号を減らす">−</button>
+    <button id="quick-plus" class="step-btn" aria-label="番号を増やす">＋</button>
+    <button id="btn-edit" class="btn small">黒板編集</button>
+  </div>
+
+  <div class="cam-bottom">
+    <button id="btn-gallery" class="gallery-btn" aria-label="写真一覧">
+      <img id="last-thumb" alt="">
+      <span id="photo-count" class="badge">0</span>
+    </button>
+    <button id="shutter" aria-label="撮影"><span></span></button>
+    <div class="cam-side">
+      <button id="btn-burst" class="pill" aria-pressed="false">連写 OFF</button>
+      <button id="btn-auto" class="pill" aria-pressed="false">自動+1 OFF</button>
+      <button id="btn-torch" class="pill" hidden>ライト</button>
+      <input id="zoom" type="range" min="1" max="1" step="0.1" value="1" hidden aria-label="ズーム">
+    </div>
+  </div>
+  <div id="queue-indicator" role="status" aria-live="polite" hidden></div>
+</section>
+
+<!-- 黒板編集（下から出るシート） -->
+<div id="editor" class="sheet" hidden>
+  <div class="sheet-head">
+    <button id="ed-mode" class="btn small">項目を編集</button>
+    <strong>黒板の内容</strong>
+    <button id="ed-close" class="btn small primary">完了</button>
+  </div>
+  <div class="sheet-body">
+    <canvas id="ed-preview"></canvas>
+    <div id="ed-fields"></div>
+    <div id="ed-structure-tools" hidden>
+      <button id="ed-add" class="btn wide">＋ 項目を追加</button>
+    </div>
+    <p id="ed-rows-note" class="warn"></p>
+    <label class="field">黒板の位置（大きさは写真の1/3で固定）
+      <select id="ed-pos">
+        <option value="bl">左下（見本どおり）</option>
+        <option value="br">右下</option>
+        <option value="tl">左上</option>
+        <option value="tr">右上</option>
+        <option value="free">自由（ドラッグで移動）</option>
+      </select>
+    </label>
+    <h3>テンプレート</h3>
+    <p class="muted small-text">よく使う黒板を保存しておくと、カメラ画面上部のボタン1つで切り替えられます。</p>
+    <div class="row-gap">
+      <button id="ed-save-preset" class="btn">今の内容をテンプレート保存</button>
+      <button id="ed-clear" class="btn">内容をクリア</button>
+    </div>
+    <div id="ed-presets"></div>
+  </div>
+</div>
+
+<!-- テンプレート事前登録 -->
+<section id="screen-templates" class="screen page" hidden aria-labelledby="tpl-title">
+  <header class="bar">
+    <button id="tpl-back" class="btn small">‹ カメラ</button>
+    <strong id="tpl-title">テンプレート事前登録</strong>
+    <button id="tpl-save" class="btn small primary" hidden>保存</button>
+  </header>
+  <div class="settings" id="tpl-library">
+    <button id="tpl-new" class="btn primary wide">＋ 新規登録</button>
+    <button id="tpl-master" class="btn wide">Excelから黒板を作成</button>
+    <p class="muted small-text">この端末の写真庫に保存します。使うときはカメラ画面で名前を選んでください。</p>
+    <p id="tpl-empty" class="muted">登録済みのテンプレートはありません。</p>
+    <ul id="tpl-items" class="template-list"></ul>
+  </div>
+  <div class="settings" id="tpl-form" hidden>
+    <label class="field">テンプレート名
+      <input id="tpl-name" type="text" placeholder="例：A棟 配管・施工前" autocomplete="off" required>
+    </label>
+    <div class="template-tools">
+      <strong>黒板の内容</strong>
+      <button id="tpl-mode" class="btn small">項目を編集</button>
+    </div>
+    <div id="tpl-fields"></div>
+    <button id="tpl-add" class="btn wide" hidden>＋ 項目を追加</button>
+    <p id="tpl-note" class="warn"></p>
+    <details id="tpl-preview-details">
+      <summary>黒板のプレビュー</summary>
+      <canvas id="tpl-preview"></canvas>
+    </details>
+  </div>
+</section>
+
+<!-- PhotoSortの工事マスターを手動で取り込み -->
+<section id="screen-master" class="screen page" hidden aria-labelledby="master-title">
+  <header class="bar">
+    <button id="master-back" class="btn small">‹ 事前登録</button>
+    <strong id="master-title">Excelから黒板を作成</strong>
+    <span></span>
+  </header>
+  <div class="settings master-settings">
+    <p class="muted small-text">メールの添付Excelを開き、共有 →「ファイルに保存」。その後、この画面で <b>project_master.xlsx</b> を選んでください。</p>
+    <p class="muted small-text">この端末の写真庫に取り込みます。Excelの変更を反映するときは、もう一度選び直します。</p>
+    <p id="master-message" role="status" aria-live="polite"></p>
+    <p id="master-error" class="error" role="alert" hidden></p>
+    <fieldset id="master-controls">
+      <legend class="visually-hidden">工事マスターの取り込みと黒板作成</legend>
+      <label class="btn wide primary file-btn">project_master.xlsx を選ぶ
+        <input id="master-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="project_master.xlsx を選ぶ">
+      </label>
+      <section id="master-candidate" class="master-panel" hidden aria-labelledby="master-candidate-heading">
+        <h3 id="master-candidate-heading">読み取り内容の確認</h3>
+        <p id="master-candidate-name" class="master-file-name"></p>
+        <p id="master-candidate-summary"></p>
+        <div id="master-candidate-data"></div>
+        <div id="master-candidate-warnings" class="warn small-text"></div>
+        <p class="muted small-text">保存すると、黒板作成で使う候補がこのExcelに切り替わります。登録済みのテンプレート・写真・撮影中の黒板は変更しません。</p>
+        <div class="row-gap">
+          <button id="master-commit" type="button" class="btn primary">このマスターを保存</button>
+          <button id="master-cancel" type="button" class="btn">取り消す</button>
+        </div>
+      </section>
+      <section class="master-panel" aria-labelledby="master-current-heading">
+        <h3 id="master-current-heading">保存済みの工事マスター</h3>
+        <div id="master-current" class="small-text"></div>
+      </section>
+      <form id="master-form" hidden>
+        <h3>黒板を作成</h3>
+        <label class="field">工事名
+          <select id="master-project" required></select>
+        </label>
+        <label class="field">施工状況
+          <select id="master-status" required></select>
+        </label>
+        <label class="field">工事場所
+          <select id="master-location" required></select>
+        </label>
+        <div id="master-room-field" hidden>
+          <label class="field">部屋番号
+            <input id="master-room" type="text" placeholder="例：101、A-101" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="master-room-help master-room-error" disabled>
+          </label>
+          <p id="master-room-help" class="muted small-text">半角の英大文字・数字・ハイフンで10文字以内。先頭・末尾・連続するハイフンは使えません。</p>
+          <p id="master-room-error" class="error small-text" aria-live="polite"></p>
+        </div>
+        <div class="master-code-field">
+          <span>要素コード（自動作成）</span>
+          <output id="master-code" for="master-status master-location master-room">選択すると表示されます</output>
+        </div>
+        <label class="field">会社名
+          <input id="master-company" type="text" maxlength="100" autocomplete="organization" placeholder="黒板に表示する会社名">
+        </label>
+        <label class="field">備考
+          <textarea id="master-notes" rows="3" maxlength="1000" placeholder="必要に応じて入力"></textarea>
+        </label>
+        <label class="field">テンプレート名
+          <input id="master-name" type="text" maxlength="200" autocomplete="off" placeholder="選択内容から自動入力します" required>
+        </label>
+        <div class="master-preview">
+          <h3>黒板のプレビュー</h3>
+          <canvas id="master-board-preview" role="img" aria-label="選択した内容の黒板プレビュー"></canvas>
+          <p class="muted small-text">撮影日は撮影時に入ります。保存後も、事前登録の「編集」で内容や表示項目を調整できます。</p>
+        </div>
+        <button id="master-save" class="btn primary wide" type="submit" disabled>新しいテンプレートとして保存</button>
+        <p class="muted small-text">保存したらカメラ画面でテンプレート名を選んでください。</p>
+      </form>
+    </fieldset>
+    <p class="muted small-text">登録したテンプレートは暗号化バックアップの対象です。工事マスターはバックアップに含まれないため、元のExcelも保管してください。</p>
+  </div>
+</section>
+
+<!-- 写真一覧 -->
+<section id="screen-gallery" class="screen page" hidden>
+  <header class="bar">
+    <button id="gal-back" class="btn small">‹ カメラ</button>
+    <strong>写真 <span id="gal-count"></span></strong>
+    <button id="gal-select" class="btn small">選択</button>
+  </header>
+  <div class="gal-filter">
+    <select id="gal-day"></select>
+    <input id="gal-search" type="search" placeholder="黒板の文字で検索（例: 舗装 No.5）">
+  </div>
+  <p id="gal-retention" class="retention-note" hidden></p>
+  <div id="gal-grid"></div>
+  <p id="gal-empty" class="muted center" hidden>まだ写真がありません</p>
+  <footer id="gal-actions" class="bar bottom" hidden>
+    <button id="gal-all" class="btn small">全選択</button>
+    <span id="gal-selcount">0枚</span>
+    <button id="gal-export" class="btn small primary">書き出し</button>
+    <button id="gal-delete" class="btn small danger">削除</button>
+  </footer>
+</section>
+
+<!-- 1枚表示 -->
+<section id="screen-viewer" class="screen page" hidden>
+  <header class="bar">
+    <button id="vw-back" class="btn small">‹ 一覧</button>
+    <span id="vw-pos"></span>
+    <button id="vw-share" class="btn small primary">書き出し</button>
+  </header>
+  <div class="vw-img-wrap"><img id="vw-img" alt="撮影した写真"></div>
+  <div class="vw-nav">
+    <button id="vw-prev" class="btn">‹ 前</button>
+    <button id="vw-delete" class="btn danger">削除</button>
+    <button id="vw-next" class="btn">次 ›</button>
+  </div>
+  <div id="vw-info" class="info"></div>
+</section>
+
+<!-- 設定 -->
+<section id="screen-settings" class="screen page" hidden>
+  <header class="bar">
+    <button id="st-back" class="btn small">‹ 戻る</button>
+    <strong>設定</strong>
+    <span></span>
+  </header>
+  <div class="settings">
+    <h3>撮影</h3>
+    <label class="field">横長4:3で保存する画像の大きさ（上限）
+      <select id="st-size">
+        <option value="1280">1280×960（約120万画素・軽い）</option>
+        <option value="1600">1600×1200（約190万画素）</option>
+        <option value="1800">1800×1350（約240万画素）</option>
+        <option value="2048">2048×1536（約310万画素）</option>
+        <option value="0">カメラの最大（4:3）</option>
+      </select>
+    </label>
+    <label class="field">画質
+      <select id="st-quality"><option value="0.85">標準</option><option value="0.92">高</option><option value="0.97">最高</option></select>
+    </label>
+    <label class="field">連写の間隔（シャッター長押し中）
+      <select id="st-burst"><option value="500">0.5秒</option><option value="1000">1秒</option><option value="2000">2秒</option><option value="3000">3秒</option></select>
+    </label>
+    <label class="field">＋−ボタンで変える項目
+      <select id="st-quick"></select>
+    </label>
+    <label class="field">撮影日の表記
+      <select id="st-date"><option value="ad">西暦（2026/11/12）</option><option value="reiwa">和暦（令和8年11月12日）</option></select>
+    </label>
+    <label class="check"><input id="st-sound" type="checkbox"> シャッター音を鳴らす</label>
+
+    <h3>セキュリティ</h3>
+    <label class="field">自動ロック
+      <select id="st-lock">
+        <option value="0">アプリを離れたら即ロック</option>
+        <option value="60">操作しないで1分</option>
+        <option value="300">操作しないで5分</option>
+        <option value="900">操作しないで15分</option>
+      </select>
+    </label>
+    <label class="field">パスコードを続けて間違えたら
+      <select id="st-wipe"><option value="0">消去しない（待ち時間が延びる）</option><option value="10">10回で全データ消去</option><option value="20">20回で全データ消去</option></select>
+    </label>
+    <button id="st-change-pass" class="btn wide">パスコードを変更</button>
+
+    <h3>データ</h3>
+    <p id="st-storage" class="muted"></p>
+    <p class="muted small-text">写真は撮影から14日後に、この端末から自動で削除されます。必要な写真は期限までに書き出すか、暗号化バックアップしてください。書き出したファイルは削除されません。</p>
+    <button id="st-verify" class="btn wide">改ざんチェック（書き出した写真を照合）</button>
+    <button id="st-backup-all" class="btn wide">全写真を暗号化バックアップ</button>
+    <label class="btn wide file-btn">暗号化バックアップから復元<input id="st-restore" type="file" accept=".kbk,application/octet-stream"></label>
+    <button id="st-wipe-now" class="btn wide danger">すべてのデータを消去</button>
+    <p class="muted small-text">利用期限　<span id="account-expiry"></span><br>バージョン <span id="st-version"></span>　写真はこの端末に保存します。</p>
+  </div>
+</section>
+
+<!-- 改ざんチェック -->
+<section id="screen-verify" class="screen page" hidden>
+  <header class="bar">
+    <button id="vf-back" class="btn small">‹ 設定</button>
+    <strong>改ざんチェック</strong>
+    <span></span>
+  </header>
+  <div class="settings">
+    <p>書き出したJPEGを選ぶと、撮影時に記録した指紋（SHA-256）と照合します。1ビットでも変わっていれば「不一致」になります。</p>
+    <label class="btn wide primary file-btn">写真を選ぶ<input id="vf-files" type="file" accept="image/jpeg" multiple></label>
+    <div id="vf-result"></div>
+  </div>
+</section>
+
+<!-- 汎用ダイアログ -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-box">
+    <h2 id="modal-title"></h2>
+    <div id="modal-body"></div>
+    <div id="modal-buttons"></div>
+  </div>
+</div>
+<div id="busy" class="modal" hidden><div class="modal-box center"><div class="spinner"></div><p id="busy-text">処理中…</p></div></div>
+<div id="toast" hidden></div>
+
+</main>
+<script type="module" src="auth.js"></script>
+</body>
+</html>
